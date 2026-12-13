@@ -164,25 +164,40 @@ async function printOrder(no){
     const{data:prods}=await sb.from('products').select('product_no,spec').in('product_no',pnos);
     (prods||[]).forEach(p=>{specMap[p.product_no]=p.spec;});
   }
+  // 出貨單表頭 logo：優先用側欄已載入的 logo，沒有再去 settings 讀
+  let logoSrc=document.getElementById('logo-img')?.getAttribute('src')||'';
+  if(!logoSrc.startsWith('data:')){
+    try{
+      const{data:lg}=await sb.from('settings').select('value').eq('key','logo').maybeSingle();
+      logoSrc=lg?.value||localStorage.getItem('mls_logo')||'';
+    }catch(e){ logoSrc=localStorage.getItem('mls_logo')||''; }
+  }
   const win=window.open('','_blank','width=800,height=600');
   win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>出貨單 ${no}</title>
   <style>
   body{font-family:'Noto Sans TC',system-ui,sans-serif;padding:24px;color:#111;font-size:13px;max-width:600px;margin:0 auto}
-  h1{font-size:20px;font-weight:700;margin-bottom:4px}
-  .sub{color:#666;font-size:12px;margin-bottom:20px}
+  .hd{display:flex;align-items:center;gap:16px;padding-bottom:14px;margin-bottom:18px;border-bottom:3px solid #8b6a4a}
+  .hd img{width:84px;height:84px;object-fit:contain;border-radius:10px}
+  .hd-t{flex:1}
+  h1{font-size:22px;font-weight:700;margin:0 0 4px;letter-spacing:6px;color:#5a4330}
+  .sub{color:#8b6a4a;font-size:13px;font-weight:600;letter-spacing:2px}
+  .hd-no{text-align:right;font-size:11px;color:#8b7d70}
+  .hd-no b{display:block;font-size:14px;color:#5a4330;margin-top:2px}
   .row{display:flex;justify-content:space-between;margin-bottom:6px}
-  .lbl{color:#666;font-size:11px;font-weight:600;text-transform:uppercase}
+  .lbl{color:#9a8470;font-size:11px;font-weight:600;text-transform:uppercase}
   table{width:100%;border-collapse:collapse;margin:16px 0}
-  th{border-bottom:2px solid #111;padding:6px 8px;text-align:left;font-size:11px;font-weight:700;text-transform:uppercase}
-  td{border-bottom:1px solid #ddd;padding:6px 8px;font-size:13px}
-  .tot{border-top:2px solid #111;padding-top:8px;margin-top:4px}
-  .footer{margin-top:30px;padding-top:14px;border-top:1px solid #ddd;font-size:11px;color:#888;text-align:center}
-  @media print{button{display:none}}
+  th{border-bottom:2px solid #8b6a4a;color:#5a4330;padding:6px 8px;text-align:left;font-size:11px;font-weight:700;text-transform:uppercase}
+  td{border-bottom:1px solid #e8e0d6;padding:6px 8px;font-size:13px}
+  .tot{border-top:2px solid #8b6a4a;padding-top:8px;margin-top:4px}
+  .footer{margin-top:30px;padding-top:14px;border-top:1px solid #e8e0d6;font-size:12px;color:#8b6a4a;text-align:center;letter-spacing:1px}
+  @media print{button{display:none}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
   </style></head><body>
-  <button onclick="window.print()" style="float:right;padding:6px 14px;cursor:pointer;margin-bottom:10px">🖨 列印</button>
-  <h1>出 貨 單</h1>
-  <div class="sub">慢樂仙坊</div>
-  <div class="row"><div><div class="lbl">訂單編號</div><div>${no}</div></div><div><div class="lbl">出貨日期</div><div>${fD(o?.actual_ship_date||today())}</div></div></div>
+  <button onclick="window.print()" style="position:fixed;top:12px;right:12px;padding:6px 14px;cursor:pointer">🖨 列印</button>
+  <div class="hd">
+    ${logoSrc?`<img src="${logoSrc}" alt="logo">`:''}
+    <div class="hd-t"><h1>出貨單</h1><div class="sub">慢樂仙坊</div></div>
+    <div class="hd-no">訂單編號<b>${no}</b><div style="margin-top:6px">出貨日期<b>${fD(o?.actual_ship_date||today())}</b></div></div>
+  </div>
   <div class="row"><div><div class="lbl">客戶</div><div>${o?.customer_name||'—'}</div></div><div><div class="lbl">手機</div><div>${o?.phone||'—'}</div></div></div>
   <div class="row"><div class="lbl">送貨地址</div></div><div>${o?.ship_address||'—'}</div>
   <div class="row"><div><div class="lbl">寄送方式</div><div>${o?.shipping_method||'—'}</div></div><div><div class="lbl">付款方式</div><div>${o?.payment_method||'—'}</div></div></div>
