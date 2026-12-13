@@ -940,16 +940,37 @@ function showLoginPage(errMsg) {
   </div>`;
 }
 
+// 比對密碼：連線失敗會自動重試，回傳 'ok' | 'wrong' | 'offline'
+async function checkPasswordHash(hash, onRetry) {
+  const waits = [0, 1500, 3000, 5000];
+  for (let i = 0; i < waits.length; i++) {
+    if (waits[i]) {
+      if (onRetry) onRetry(i);
+      await new Promise(r => setTimeout(r, waits[i]));
+    }
+    try {
+      const { data, error } = await sb.from('settings').select('value')
+        .eq('key','access_password').eq('value', hash).maybeSingle();
+      if (!error) return data ? 'ok' : 'wrong';
+    } catch (e) { /* 網路錯誤，重試 */ }
+  }
+  return 'offline';
+}
+
 async function doLogin() {
   const pw  = document.getElementById('login-pw')?.value?.trim();
   const btn = document.getElementById('login-btn');
   if (!pw) { showLoginPage('請輸入密碼'); return; }
   if (btn) { btn.disabled = true; btn.textContent = '驗證中…'; }
-  // 計算 MD5
-  const hash = pgMd5(pw);
-  // 比對 DB
-  const { data } = await sb.from('settings').select('value').eq('key','access_password').eq('value', hash).single();
-  if (!data) {
+  // 計算 MD5，比對 DB（連線失敗自動重試）
+  const result = await checkPasswordHash(pgMd5(pw), n => {
+    if (btn) btn.textContent = `連線中，重試第 ${n} 次…`;
+  });
+  if (result === 'offline') {
+    showLoginPage('暫時連不上資料庫，請稍等一兩分鐘再試');
+    return;
+  }
+  if (result === 'wrong') {
     showLoginPage('密碼錯誤，請再試一次');
     return;
   }
@@ -1003,6 +1024,7 @@ async function logout() {
 }
 
 window.doLogin  = doLogin;
+window.checkPasswordHash = checkPasswordHash;
 window.logout   = logout;
 
 async function changePassword() {
@@ -1034,12 +1056,13 @@ async function savePassword() {
   if (newPw.length < 6) { toast('新密碼至少需要6個字元','e'); return; }
   if (newPw !== newPw2) { toast('兩次新密碼不一致','e'); return; }
   // 驗證目前密碼
-  const { data:check } = await sb.from('settings').select('value')
-    .eq('key','access_password').eq('value', pgMd5(oldPw)).single();
-  if (!check) { toast('目前密碼錯誤','e'); return; }
+  const chk = await checkPasswordHash(pgMd5(oldPw));
+  if (chk === 'offline') { toast('暫時連不上資料庫，請稍後再試','e'); return; }
+  if (chk === 'wrong') { toast('目前密碼錯誤','e'); return; }
   // 更新新密碼
-  await sb.from('settings').update({ value: pgMd5(newPw), updated_at: new Date().toISOString() })
+  const { error:upErr } = await sb.from('settings').update({ value: pgMd5(newPw), updated_at: new Date().toISOString() })
     .eq('key','access_password');
+  if (upErr) { toast('密碼沒有改成功（連線問題），請稍後再試','e'); return; }
   toast('✅ 密碼已修改，下次登入請用新密碼');
   CM();
 }
